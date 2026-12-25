@@ -1,5 +1,6 @@
 import type {
   Category,
+  CustomerOrder,
   Product,
   StaffUser,
   StockMovement,
@@ -938,14 +939,179 @@ export function createSeedDatabase(): StoreDatabase {
   // Sort newest first
   movements.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
+  // Seed realistic online customer orders (2 New, 1 Accepted, 1 Packed, 1 Ready, 1 Completed)
+  // Pick variants with comfortable stock so reservations never exceed physical stock
+  const findHealthyVariant = (productIdx: number, minQty = 4) => {
+    const meta = productMeta[productIdx];
+    const v = meta?.variants.find((x) => x.quantity >= minQty) ?? meta?.variants[0];
+    return v && meta ? { product: meta.product, variant: v } : null;
+  };
+
+  const buildOrderLine = (product: Product, variant: Variant, qty: number) => ({
+    variantId: variant.id,
+    productId: product.id,
+    productName: product.name,
+    category: product.category,
+    sku: variant.sku,
+    size: variant.size,
+    colour: variant.colour,
+    variantLabel: `${variant.size} / ${variant.colour}`,
+    quantity: qty,
+    unitPrice: product.sellingPrice,
+    lineTotal: qty * product.sellingPrice,
+  });
+
+  const orders: CustomerOrder[] = [];
+  let orderSeq = 2001;
+
+  const p0 = findHealthyVariant(10, 4);
+  const p1 = findHealthyVariant(12, 4);
+  if (p0 && p1) {
+    const items = [buildOrderLine(p0.product, p0.variant, 1), buildOrderLine(p1.product, p1.variant, 1)];
+    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+    const createdAt = daysAgo(0, 11, 20);
+    orders.push({
+      id: 'ord_seed_1',
+      orderNo: `ORD-${orderSeq++}`,
+      status: 'new',
+      fulfilment: 'delivery',
+      paymentMethod: 'cash_on_delivery',
+      customerName: 'Ananya Mehta',
+      customerPhone: '9820112233',
+      deliveryAddress: '14B, Rosewood Apartments, Linking Road, Bandra West, Mumbai 400050',
+      note: 'Please gift-wrap if possible.',
+      items,
+      subtotal,
+      deliveryFee: 0,
+      total: subtotal,
+      createdAt,
+      updatedAt: createdAt,
+      statusHistory: [{ status: 'new', at: createdAt, by: 'Customer', note: 'Order placed online' }],
+    });
+  }
+
+  const p2 = findHealthyVariant(16, 4);
+  if (p2) {
+    const items = [buildOrderLine(p2.product, p2.variant, 1)];
+    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+    const createdAt = daysAgo(0, 13, 5);
+    orders.push({
+      id: 'ord_seed_2',
+      orderNo: `ORD-${orderSeq++}`,
+      status: 'new',
+      fulfilment: 'pickup',
+      paymentMethod: 'pay_on_pickup',
+      customerName: 'Sneha Joshi',
+      customerPhone: '9833445566',
+      note: 'Will collect after 6 PM today.',
+      items,
+      subtotal,
+      deliveryFee: 0,
+      total: subtotal,
+      createdAt,
+      updatedAt: createdAt,
+      statusHistory: [{ status: 'new', at: createdAt, by: 'Customer', note: 'Order placed online' }],
+    });
+  }
+
+  const p3 = findHealthyVariant(3, 4);
+  if (p3) {
+    const items = [buildOrderLine(p3.product, p3.variant, 1)];
+    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+    const createdAt = daysAgo(1, 15, 10);
+    const accAt = daysAgo(1, 16, 0);
+    orders.push({
+      id: 'ord_seed_3',
+      orderNo: `ORD-${orderSeq++}`,
+      status: 'accepted',
+      fulfilment: 'pickup',
+      paymentMethod: 'pay_on_pickup',
+      customerName: 'Rohan Kulkarni',
+      customerPhone: '9811223344',
+      items,
+      subtotal,
+      deliveryFee: 0,
+      total: subtotal,
+      createdAt,
+      updatedAt: accAt,
+      statusHistory: [
+        { status: 'new', at: createdAt, by: 'Customer' },
+        { status: 'accepted', at: accAt, by: staff[1].name, note: 'Confirmed stock on rack' },
+      ],
+    });
+  }
+
+  const p4 = findHealthyVariant(19, 4);
+  if (p4) {
+    const items = [buildOrderLine(p4.product, p4.variant, 2)];
+    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+    const deliveryFee = subtotal >= 1999 ? 0 : 99;
+    const createdAt = daysAgo(1, 10, 40);
+    const readyAt = daysAgo(0, 10, 15);
+    orders.push({
+      id: 'ord_seed_4',
+      orderNo: `ORD-${orderSeq++}`,
+      status: 'ready',
+      fulfilment: 'delivery',
+      paymentMethod: 'cash_on_delivery',
+      customerName: 'Ananya Mehta',
+      customerPhone: '9820112233',
+      deliveryAddress: '14B, Rosewood Apartments, Linking Road, Bandra West, Mumbai 400050',
+      items,
+      subtotal,
+      deliveryFee,
+      total: subtotal + deliveryFee,
+      createdAt,
+      updatedAt: readyAt,
+      statusHistory: [
+        { status: 'new', at: createdAt, by: 'Customer' },
+        { status: 'accepted', at: daysAgo(1, 11, 5), by: staff[0].name },
+        { status: 'packed', at: daysAgo(1, 14, 30), by: staff[2].name },
+        { status: 'ready', at: readyAt, by: staff[2].name, note: 'Dispatched with local rider' },
+      ],
+    });
+  }
+
+  const p5 = findHealthyVariant(25, 3);
+  if (p5) {
+    const items = [buildOrderLine(p5.product, p5.variant, 1)];
+    const subtotal = items.reduce((s, i) => s + i.lineTotal, 0);
+    const createdAt = daysAgo(5, 11, 0);
+    const doneAt = daysAgo(4, 17, 25);
+    orders.push({
+      id: 'ord_seed_5',
+      orderNo: `ORD-${orderSeq++}`,
+      status: 'completed',
+      fulfilment: 'pickup',
+      paymentMethod: 'pay_on_pickup',
+      customerName: 'Ananya Mehta',
+      customerPhone: '9820112233',
+      items,
+      subtotal,
+      deliveryFee: 0,
+      total: subtotal,
+      createdAt,
+      updatedAt: doneAt,
+      statusHistory: [
+        { status: 'new', at: createdAt, by: 'Customer' },
+        { status: 'accepted', at: daysAgo(5, 11, 30), by: staff[1].name },
+        { status: 'packed', at: daysAgo(5, 12, 15), by: staff[1].name },
+        { status: 'ready', at: daysAgo(5, 13, 0), by: staff[1].name },
+        { status: 'completed', at: doneAt, by: staff[1].name, note: 'Picked up & paid at counter' },
+      ],
+    });
+  }
+
   return {
-    version: 1,
+    version: 2,
     suppliers,
     products,
     variants,
     movements,
+    orders,
     staff,
     nextReceiptSeq: receiptSeq,
     nextDeliverySeq: deliverySeq,
+    nextOrderSeq: orderSeq,
   };
 }

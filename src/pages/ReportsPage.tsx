@@ -457,7 +457,7 @@ export const ReportsPage: React.FC = () => {
                     <tr key={row.productId} className="hover:bg-[#FAFAF8]">
                       <td className="py-2.5 pl-5 pr-2">
                         <Link
-                          to={`/products/${row.productId}`}
+                          to={`/admin/products/${row.productId}`}
                           className="font-medium text-[#1F2933] hover:text-[#2F4B66] hover:underline"
                         >
                           {row.productName}

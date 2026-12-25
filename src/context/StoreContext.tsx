@@ -1,7 +1,11 @@
 import React, { createContext, useContext, useState, useMemo, useCallback } from 'react';
 import type {
   Category,
+  CustomerOrder,
+  CustomerPaymentMethod,
+  FulfilmentType,
   MovementType,
+  OrderStatus,
   Product,
   ProductWithVariants,
   SaleItemInput,
@@ -12,12 +16,16 @@ import type {
   StoreDatabase,
   Supplier,
 } from '../types/inventory';
-import { inventoryApi } from '../data/api';
+import { getReservedMap, inventoryApi } from '../data/api';
 import { getProductStatus } from '../utils/format';
 
 interface StoreContextValue {
   db: StoreDatabase;
   productsWithVariants: ProductWithVariants[];
+  reservedByVariant: Map<string, number>;
+  getReservedStock: (variantId: string) => number;
+  getAvailableStock: (variantId: string) => number;
+  newOrdersCount: number;
   activeUser: StaffUser;
   setActiveUserId: (id: string) => void;
   resetDemoData: () => void;
@@ -83,6 +91,16 @@ interface StoreContextValue {
   createSupplier: (input: Omit<Supplier, 'id' | 'createdAt'>) => Supplier;
   updateSupplier: (supplier: Supplier) => void;
   deleteSupplier: (supplierId: string) => void;
+  placeCustomerOrder: (input: {
+    items: Array<{ variantId: string; quantity: number }>;
+    fulfilment: FulfilmentType;
+    paymentMethod: CustomerPaymentMethod;
+    customerName: string;
+    customerPhone: string;
+    deliveryAddress?: string;
+    note?: string;
+  }) => CustomerOrder;
+  updateOrderStatus: (orderId: string, nextStatus: OrderStatus, note?: string) => CustomerOrder;
 }
 
 const StoreContext = createContext<StoreContextValue | null>(null);
@@ -101,6 +119,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setActiveUserIdState(id);
     inventoryApi.setActiveUserId(id);
   }, []);
+
+  const reservedByVariant = useMemo(() => getReservedMap(db.orders ?? []), [db.orders]);
+
+  const variantsById = useMemo(
+    () => new Map(db.variants.map((v) => [v.id, v])),
+    [db.variants]
+  );
+
+  const getReservedStock = useCallback(
+    (variantId: string) => reservedByVariant.get(variantId) ?? 0,
+    [reservedByVariant]
+  );
+
+  const getAvailableStock = useCallback(
+    (variantId: string) => {
+      const v = variantsById.get(variantId);
+      if (!v) return 0;
+      return Math.max(0, v.quantity - (reservedByVariant.get(variantId) ?? 0));
+    },
+    [variantsById, reservedByVariant]
+  );
+
+  const newOrdersCount = useMemo(
+    () => (db.orders ?? []).filter((o) => o.status === 'new').length,
+    [db.orders]
+  );
 
   const productsWithVariants = useMemo<ProductWithVariants[]>(() => {
     const supplierMap = new Map(db.suppliers.map((s) => [s.id, s.name]));
@@ -193,11 +237,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDb(inventoryApi.deleteSupplier(supplierId));
   }, []);
 
+  const placeCustomerOrder = useCallback(
+    (input: Parameters<StoreContextValue['placeCustomerOrder']>[0]) => {
+      const res = inventoryApi.placeCustomerOrder(input);
+      setDb(res.db);
+      return res.order;
+    },
+    []
+  );
+
+  const updateOrderStatus = useCallback(
+    (orderId: string, nextStatus: OrderStatus, note?: string) => {
+      const res = inventoryApi.updateOrderStatus({
+        orderId,
+        nextStatus,
+        user: activeUser.name,
+        note,
+      });
+      setDb(res.db);
+      return res.order;
+    },
+    [activeUser.name]
+  );
+
   return (
     <StoreContext.Provider
       value={{
         db,
         productsWithVariants,
+        reservedByVariant,
+        getReservedStock,
+        getAvailableStock,
+        newOrdersCount,
         activeUser,
         setActiveUserId,
         resetDemoData,
@@ -210,6 +281,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createSupplier,
         updateSupplier,
         deleteSupplier,
+        placeCustomerOrder,
+        updateOrderStatus,
       }}
     >
       {children}

@@ -38,7 +38,7 @@ interface CartItem {
 }
 
 export const SalePage: React.FC = () => {
-  const { productsWithVariants, recordSale, activeUser } = useStore();
+  const { productsWithVariants, recordSale, activeUser, getAvailableStock, getReservedStock } = useStore();
   const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -77,14 +77,14 @@ export const SalePage: React.FC = () => {
           size: v.size,
           colour: v.colour,
           sku: v.sku,
-          quantity: v.quantity,
+          quantity: getAvailableStock(v.id),
           lowStockLimit: v.lowStockLimit,
           sellingPrice: p.sellingPrice,
         });
       }
     }
     return out;
-  }, [productsWithVariants]);
+  }, [productsWithVariants, getAvailableStock]);
 
   // Keep cart maxStock synced if stock updates elsewhere
   const variantStockMap = useMemo(
@@ -375,8 +375,13 @@ export const SalePage: React.FC = () => {
                           <div className="mt-1 flex flex-wrap items-center gap-2">
                             <Badge
                               tone={getStatusTone(status)}
-                              label={`${getStatusLabel(status)} · ${v.quantity} left`}
+                              label={`${getStatusLabel(status)} · ${v.quantity} avail`}
                             />
+                            {getReservedStock(v.variantId) > 0 && (
+                              <span className="text-xs font-medium text-[#A94F32] tabular-nums">
+                                ({getReservedStock(v.variantId)} reserved)
+                              </span>
+                            )}
                             {inCart > 0 && (
                               <span className="text-xs font-medium text-[#2F4B66] tabular-nums">
                                 {inCart} in cart

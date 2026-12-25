@@ -210,7 +210,7 @@ export const ProductsPage: React.FC = () => {
           totalVariants
         )} size & colour variants`}
         actions={
-          <Button variant="primary" size="lg" onClick={() => navigate('/products/new')}>
+          <Button variant="primary" size="lg" onClick={() => navigate('/admin/products/new')}>
             <Plus className="h-4 w-4" />
             Add product
           </Button>
@@ -366,7 +366,7 @@ export const ProductsPage: React.FC = () => {
                 : 'Add your first clothing item to start building your catalog.'
             }
             actionLabel={hasFilters ? 'Clear filters' : 'Add product'}
-            onAction={hasFilters ? clearFilters : () => navigate('/products/new')}
+            onAction={hasFilters ? clearFilters : () => navigate('/admin/products/new')}
           />
         </Card>
       ) : viewMode === 'grid' ? (
@@ -378,7 +378,7 @@ export const ProductsPage: React.FC = () => {
             return (
               <Link
                 key={p.id}
-                to={`/products/${p.id}`}
+                to={`/admin/products/${p.id}`}
                 className="group bg-white border border-[#EAE3DA] rounded-2xl overflow-hidden shadow-soft card-lift flex flex-col"
               >
                 <div className="relative">
@@ -516,7 +516,7 @@ export const ProductsPage: React.FC = () => {
                   return (
                     <tr
                       key={p.id}
-                      onClick={() => navigate(`/products/${p.id}`)}
+                      onClick={() => navigate(`/admin/products/${p.id}`)}
                       className="hover:bg-[#FAF8F5] transition-colors cursor-pointer"
                     >
                       <td className="py-3 pl-5 pr-3">
@@ -528,7 +528,7 @@ export const ProductsPage: React.FC = () => {
                           />
                           <div className="min-w-0">
                             <Link
-                              to={`/products/${p.id}`}
+                              to={`/admin/products/${p.id}`}
                               onClick={(e) => e.stopPropagation()}
                               className="font-semibold text-[#221F1D] hover:text-[#A94F32] block truncate transition-colors"
                             >
@@ -575,7 +575,7 @@ export const ProductsPage: React.FC = () => {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Link
-                          to={`/products/${p.id}/edit`}
+                          to={`/admin/products/${p.id}/edit`}
                           className="text-sm font-semibold text-[#A94F32] hover:underline"
                         >
                           Edit

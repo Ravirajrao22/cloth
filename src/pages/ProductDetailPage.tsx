@@ -35,7 +35,7 @@ import { sortSizes } from '../utils/sku';
 export const ProductDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { db, productsWithVariants, deleteProduct, recordAdjustment } = useStore();
+  const { db, productsWithVariants, deleteProduct, recordAdjustment, getReservedStock } = useStore();
   const toast = useToast();
 
   const product = useMemo(
@@ -92,7 +92,7 @@ export const ProductDetailPage: React.FC = () => {
           title="Product not found"
           description="This product may have been removed."
           actionLabel="Back to products"
-          onAction={() => navigate('/products')}
+          onAction={() => navigate('/admin/products')}
         />
       </Card>
     );
@@ -174,7 +174,7 @@ export const ProductDetailPage: React.FC = () => {
   const handleDeleteProduct = () => {
     deleteProduct(product.id);
     toast.success(`Deleted "${product.name}". Past sales history is preserved.`);
-    navigate('/products');
+    navigate('/admin/products');
   };
 
   return (
@@ -184,8 +184,8 @@ export const ProductDetailPage: React.FC = () => {
         subtitle={`${product.category} · ${product.brand} · ${product.fabric}`}
         backLink={
           <Link
-            to="/products"
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5F6B76] hover:text-[#1F2933]"
+            to="/admin/products"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-[#6F6862] hover:text-[#221F1D]"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to products
@@ -195,7 +195,7 @@ export const ProductDetailPage: React.FC = () => {
           <>
             <Button
               variant="secondary"
-              onClick={() => navigate(`/products/${product.id}/edit`)}
+              onClick={() => navigate(`/admin/products/${product.id}/edit`)}
             >
               <Pencil className="h-4 w-4" />
               Edit
@@ -210,7 +210,7 @@ export const ProductDetailPage: React.FC = () => {
             </Button>
             <Button
               variant="primary"
-              onClick={() => navigate(`/stock-in?productId=${product.id}`)}
+              onClick={() => navigate(`/admin/stock-in?productId=${product.id}`)}
             >
               <PackagePlus className="h-4 w-4" />
               Add stock
@@ -229,8 +229,8 @@ export const ProductDetailPage: React.FC = () => {
               <span className="text-sm text-[#5F6B76]">
                 Supplier:{' '}
                 <Link
-                  to="/suppliers"
-                  className="font-medium text-[#2F4B66] hover:underline"
+                  to="/admin/suppliers"
+                  className="font-medium text-[#A94F32] hover:underline"
                 >
                   {product.supplierName}
                 </Link>
@@ -361,6 +361,11 @@ export const ProductDetailPage: React.FC = () => {
                           </div>
                           <div className="text-[11px] text-[#5F6B76] tabular-nums">
                             Low limit: {v.lowStockLimit}
+                            {getReservedStock(v.id) > 0 && (
+                              <span className="ml-1.5 text-[#A94F32] font-semibold">
+                                · {getReservedStock(v.id)} reserved
+                              </span>
+                            )}
                           </div>
                         </button>
                       </td>
@@ -566,7 +571,7 @@ export const ProductDetailPage: React.FC = () => {
                 onClick={() => {
                   const vid = selectedVariant.id;
                   setSelectedVariant(null);
-                  navigate(`/stock-in?variantId=${vid}`);
+                  navigate(`/admin/stock-in?variantId=${vid}`);
                 }}
               >
                 Receiving supplier stock? Go to Stock in →

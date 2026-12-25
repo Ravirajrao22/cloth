@@ -158,15 +158,72 @@ export interface SaleReceipt {
   total: number;
 }
 
+export type OrderStatus =
+  | 'new'
+  | 'accepted'
+  | 'packed'
+  | 'ready'
+  | 'completed'
+  | 'cancelled';
+
+export type FulfilmentType = 'pickup' | 'delivery';
+
+export type CustomerPaymentMethod = 'pay_on_pickup' | 'cash_on_delivery';
+
+export interface OrderItem {
+  variantId: string;
+  productId: string;
+  productName: string;
+  category: Category;
+  sku: string;
+  size: string;
+  colour: string;
+  variantLabel: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface CustomerOrder {
+  id: string;
+  orderNo: string;
+  status: OrderStatus;
+  fulfilment: FulfilmentType;
+  paymentMethod: CustomerPaymentMethod;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress?: string;
+  note?: string;
+  items: OrderItem[];
+  subtotal: number;
+  deliveryFee: number;
+  total: number;
+  createdAt: string;
+  updatedAt: string;
+  statusHistory: Array<{
+    status: OrderStatus;
+    at: string;
+    by: string;
+    note?: string;
+  }>;
+}
+
+export interface CustomerProfile {
+  name: string;
+  phone: string;
+}
+
 export interface StoreDatabase {
   version: number;
   suppliers: Supplier[];
   products: Product[];
   variants: Variant[];
   movements: StockMovement[];
+  orders: CustomerOrder[];
   staff: StaffUser[];
   nextReceiptSeq: number;
   nextDeliverySeq: number;
+  nextOrderSeq: number;
 }
 
 export interface StockInItemInput {

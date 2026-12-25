@@ -587,7 +587,7 @@ export const StockInPage: React.FC = () => {
                             <tr key={item.id}>
                               <td className="py-2 pr-3">
                                 <Link
-                                  to={`/products/${item.productId}`}
+                                  to={`/admin/products/${item.productId}`}
                                   className="text-[#2F4B66] hover:underline font-medium"
                                 >
                                   {item.productName}

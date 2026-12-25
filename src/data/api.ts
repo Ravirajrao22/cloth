@@ -11,7 +11,12 @@
 
 import type {
   Category,
+  CustomerOrder,
+  CustomerPaymentMethod,
+  FulfilmentType,
   MovementType,
+  OrderItem,
+  OrderStatus,
   Product,
   SaleItemInput,
   SaleReceipt,
@@ -30,10 +35,42 @@ import {
   writeDatabase,
 } from './storage';
 import { generateSku, makeId } from '../utils/sku';
+import { normalizePhone } from '../utils/format';
+
+export const FREE_DELIVERY_THRESHOLD = 1999;
+export const FLAT_DELIVERY_FEE = 99;
+
+export function isReservingOrderStatus(status: OrderStatus): boolean {
+  return status !== 'completed' && status !== 'cancelled';
+}
+
+export function getReservedMap(orders: CustomerOrder[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const order of orders) {
+    if (!isReservingOrderStatus(order.status)) continue;
+    for (const item of order.items) {
+      map.set(item.variantId, (map.get(item.variantId) ?? 0) + item.quantity);
+    }
+  }
+  return map;
+}
 
 function ensureDb(): StoreDatabase {
   const existing = readDatabase();
-  if (existing) return existing;
+  if (existing) {
+    // Graceful upgrade from v1 (before orders existed)
+    if (!Array.isArray(existing.orders) || !existing.nextOrderSeq) {
+      const upgraded: StoreDatabase = {
+        ...existing,
+        version: 2,
+        orders: Array.isArray(existing.orders) ? existing.orders : [],
+        nextOrderSeq: existing.nextOrderSeq || 2001,
+      };
+      writeDatabase(upgraded);
+      return upgraded;
+    }
+    return existing;
+  }
   const seeded = createSeedDatabase();
   writeDatabase(seeded);
   return seeded;
@@ -416,13 +453,17 @@ export const inventoryApi = {
       qtyRequested.set(item.variantId, (qtyRequested.get(item.variantId) ?? 0) + qty);
     }
 
+    const reservedMap = getReservedMap(db.orders);
     for (const [variantId, totalReq] of qtyRequested.entries()) {
       const variant = variantsById.get(variantId);
       if (!variant) throw new Error('One of the items in your cart was removed.');
       const product = productsById.get(variant.productId);
-      if (variant.quantity - totalReq < 0) {
+      const reserved = reservedMap.get(variantId) ?? 0;
+      const available = Math.max(0, variant.quantity - reserved);
+      if (available - totalReq < 0) {
+        const resNote = reserved > 0 ? ` (${reserved} reserved for online orders)` : '';
         throw new Error(
-          `Not enough stock for ${product?.name ?? variant.sku} (${variant.size} / ${variant.colour}). Available: ${variant.quantity}, requested: ${totalReq}.`
+          `Not enough available stock for ${product?.name ?? variant.sku} (${variant.size} / ${variant.colour}). Available: ${available}${resNote}, requested: ${totalReq}.`
         );
       }
     }
@@ -662,5 +703,263 @@ export const inventoryApi = {
       suppliers: db.suppliers.filter((s) => s.id !== supplierId),
     };
     return saveDb(updatedDb);
+  },
+
+  // ---------------------------------------------------------------------------
+  // Online Customer Orders & Stock Reservations
+  // ---------------------------------------------------------------------------
+
+  placeCustomerOrder(input: {
+    items: Array<{ variantId: string; quantity: number }>;
+    fulfilment: FulfilmentType;
+    paymentMethod: CustomerPaymentMethod;
+    customerName: string;
+    customerPhone: string;
+    deliveryAddress?: string;
+    note?: string;
+  }): { db: StoreDatabase; order: CustomerOrder } {
+    const db = ensureDb();
+    const trimmedName = input.customerName.trim();
+    const phoneDigits = normalizePhone(input.customerPhone);
+    if (!trimmedName) throw new Error('Please enter your name.');
+    if (phoneDigits.length < 10) {
+      throw new Error('Please enter a valid 10-digit phone number.');
+    }
+    if (input.fulfilment === 'delivery' && !input.deliveryAddress?.trim()) {
+      throw new Error('Please enter your delivery address.');
+    }
+    if (input.items.length === 0) {
+      throw new Error('Your shopping bag is empty.');
+    }
+
+    const productsById = new Map(db.products.map((p) => [p.id, p]));
+    const variantsById = new Map(db.variants.map((v) => [v.id, v]));
+    const reservedMap = getReservedMap(db.orders);
+
+    // Combine duplicate variants before rechecking availability
+    const combinedQty = new Map<string, number>();
+    for (const item of input.items) {
+      const qty = Math.floor(Number(item.quantity));
+      if (!Number.isFinite(qty) || qty <= 0) {
+        throw new Error('Please select at least 1 piece per item.');
+      }
+      combinedQty.set(item.variantId, (combinedQty.get(item.variantId) ?? 0) + qty);
+    }
+
+    const orderItems: OrderItem[] = [];
+    for (const [variantId, qty] of combinedQty.entries()) {
+      const variant = variantsById.get(variantId);
+      if (!variant) {
+        throw new Error('One of the styles in your bag is no longer available.');
+      }
+      const product = productsById.get(variant.productId);
+      if (!product) {
+        throw new Error('One of the styles in your bag is no longer available.');
+      }
+      const reserved = reservedMap.get(variantId) ?? 0;
+      const available = Math.max(0, variant.quantity - reserved);
+
+      // Customer-friendly message: never reveals exact stock counts!
+      if (available <= 0) {
+        throw new Error(
+          `Sorry, "${product.name}" (${variant.size} / ${variant.colour}) just went out of stock. Please remove it from your bag.`
+        );
+      }
+      if (qty > available) {
+        throw new Error(
+          `Sorry, we don't have that many pieces of "${product.name}" (${variant.size} / ${variant.colour}) available right now. Please reduce the quantity.`
+        );
+      }
+
+      orderItems.push({
+        variantId: variant.id,
+        productId: product.id,
+        productName: product.name,
+        category: product.category,
+        sku: variant.sku,
+        size: variant.size,
+        colour: variant.colour,
+        variantLabel: `${variant.size} / ${variant.colour}`,
+        quantity: qty,
+        unitPrice: product.sellingPrice,
+        lineTotal: qty * product.sellingPrice,
+      });
+    }
+
+    const subtotal = orderItems.reduce((s, i) => s + i.lineTotal, 0);
+    const deliveryFee =
+      input.fulfilment === 'delivery' && subtotal < FREE_DELIVERY_THRESHOLD
+        ? FLAT_DELIVERY_FEE
+        : 0;
+    const total = subtotal + deliveryFee;
+    const now = new Date().toISOString();
+    const orderNo = `ORD-${db.nextOrderSeq}`;
+
+    const order: CustomerOrder = {
+      id: makeId('ord'),
+      orderNo,
+      status: 'new',
+      fulfilment: input.fulfilment,
+      paymentMethod: input.paymentMethod,
+      customerName: trimmedName,
+      customerPhone: phoneDigits,
+      deliveryAddress:
+        input.fulfilment === 'delivery' ? input.deliveryAddress?.trim() : undefined,
+      note: input.note?.trim() || undefined,
+      items: orderItems,
+      subtotal,
+      deliveryFee,
+      total,
+      createdAt: now,
+      updatedAt: now,
+      statusHistory: [
+        {
+          status: 'new',
+          at: now,
+          by: 'Customer',
+          note:
+            input.fulfilment === 'pickup'
+              ? 'Order placed for store pickup (stock reserved)'
+              : 'Order placed for home delivery (stock reserved)',
+        },
+      ],
+    };
+
+    const updatedDb: StoreDatabase = {
+      ...db,
+      orders: [order, ...db.orders],
+      nextOrderSeq: db.nextOrderSeq + 1,
+    };
+
+    return { db: saveDb(updatedDb), order };
+  },
+
+  updateOrderStatus(input: {
+    orderId: string;
+    nextStatus: OrderStatus;
+    user: string;
+    note?: string;
+  }): { db: StoreDatabase; order: CustomerOrder } {
+    const db = ensureDb();
+    const orderIdx = db.orders.findIndex((o) => o.id === input.orderId);
+    if (orderIdx === -1) throw new Error('Order not found.');
+    const order = db.orders[orderIdx];
+    if (order.status === 'completed' || order.status === 'cancelled') {
+      throw new Error(`Order ${order.orderNo} is already ${order.status}.`);
+    }
+    if (order.status === input.nextStatus) {
+      return { db, order };
+    }
+
+    const now = new Date().toISOString();
+    let nextVariants = db.variants;
+    let nextMovements = db.movements;
+
+    // Completing an order converts the reservation into an actual sale & reduces stock
+    if (input.nextStatus === 'completed') {
+      const variantsMap = new Map(db.variants.map((v) => [v.id, { ...v }]));
+      const createdMovements: StockMovement[] = [];
+
+      for (const item of order.items) {
+        const variant = variantsMap.get(item.variantId);
+        if (!variant) {
+          throw new Error(
+            `Variant ${item.sku} no longer exists. Cancel or adjust this order instead.`
+          );
+        }
+        if (variant.quantity - item.quantity < 0) {
+          throw new Error(
+            `Not enough physical stock for ${item.productName} (${item.variantLabel}). In stock: ${variant.quantity}, needed: ${item.quantity}.`
+          );
+        }
+        variant.quantity -= item.quantity;
+
+        createdMovements.push({
+          id: makeId('mov'),
+          type: 'sale',
+          productId: item.productId,
+          variantId: item.variantId,
+          productName: item.productName,
+          category: item.category,
+          sku: item.sku,
+          variantLabel: item.variantLabel,
+          quantityChange: -item.quantity,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          discountAmount: 0,
+          referenceNo: order.orderNo,
+          customerName: order.customerName,
+          customerPhone: order.customerPhone,
+          paymentMethod: 'Cash',
+          date: now,
+          user: input.user,
+          note:
+            order.fulfilment === 'pickup'
+              ? 'Online order completed (Pay on pickup)'
+              : 'Online order completed (Cash on delivery)',
+        });
+      }
+
+      nextVariants = Array.from(variantsMap.values());
+      nextMovements = [...createdMovements, ...db.movements].sort(
+        (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+      );
+    }
+
+    const updatedOrder: CustomerOrder = {
+      ...order,
+      status: input.nextStatus,
+      updatedAt: now,
+      statusHistory: [
+        ...order.statusHistory,
+        {
+          status: input.nextStatus,
+          at: now,
+          by: input.user,
+          note:
+            input.note?.trim() ||
+            (input.nextStatus === 'cancelled'
+              ? 'Cancelled — reserved stock released'
+              : input.nextStatus === 'completed'
+              ? 'Completed — sale recorded & stock reduced'
+              : undefined),
+        },
+      ],
+    };
+
+    const nextOrders = [...db.orders];
+    nextOrders[orderIdx] = updatedOrder;
+
+    const updatedDb: StoreDatabase = {
+      ...db,
+      variants: nextVariants,
+      movements: nextMovements,
+      orders: nextOrders,
+    };
+
+    return { db: saveDb(updatedDb), order: updatedOrder };
+  },
+
+  findOrderForTracking(orderNo: string, phone: string): CustomerOrder | null {
+    const db = ensureDb();
+    const targetNo = orderNo.trim().toUpperCase();
+    const targetPhone = normalizePhone(phone);
+    if (!targetNo || targetPhone.length < 10) return null;
+    return (
+      db.orders.find(
+        (o) =>
+          o.orderNo.toUpperCase() === targetNo &&
+          normalizePhone(o.customerPhone) === targetPhone
+      ) ?? null
+    );
+  },
+
+  getOrdersByPhone(phone: string): CustomerOrder[] {
+    const db = ensureDb();
+    const targetPhone = normalizePhone(phone);
+    if (targetPhone.length < 10) return [];
+    return db.orders
+      .filter((o) => normalizePhone(o.customerPhone) === targetPhone)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   },
 };

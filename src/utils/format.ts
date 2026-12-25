@@ -1,4 +1,4 @@
-import type { StockStatus, Variant } from '../types/inventory';
+import type { FulfilmentType, OrderStatus, StockStatus, Variant } from '../types/inventory';
 
 const inrFormatter = new Intl.NumberFormat('en-IN', {
   style: 'currency',
@@ -166,4 +166,64 @@ export function downloadCSV(filename: string, headers: string[], rows: (string |
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+// ---------------------------------------------------------------------------
+// Customer Order & Availability Helpers
+// ---------------------------------------------------------------------------
+
+export function normalizePhone(phone: string): string {
+  return phone.replace(/\D/g, '').slice(-10);
+}
+
+export function getOrderStatusLabel(status: OrderStatus, fulfilment: FulfilmentType): string {
+  switch (status) {
+    case 'new':
+      return 'New';
+    case 'accepted':
+      return 'Accepted';
+    case 'packed':
+      return 'Packed';
+    case 'ready':
+      return fulfilment === 'pickup' ? 'Ready for pickup' : 'Out for delivery';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+  }
+}
+
+export function getOrderStatusTone(
+  status: OrderStatus
+): 'green' | 'amber' | 'red' | 'neutral' | 'navy' | 'sand' | 'sage' {
+  switch (status) {
+    case 'new':
+      return 'navy';
+    case 'accepted':
+      return 'amber';
+    case 'packed':
+      return 'sand';
+    case 'ready':
+      return 'sage';
+    case 'completed':
+      return 'green';
+    case 'cancelled':
+      return 'red';
+  }
+}
+
+/**
+ * Customer-facing availability helper — intentionally never reveals exact stock counts.
+ */
+export function getCustomerAvailability(
+  availableQty: number,
+  lowStockLimit = 3
+): { status: StockStatus; label: string; tone: 'green' | 'amber' | 'red' } {
+  if (availableQty <= 0) {
+    return { status: 'out_of_stock', label: 'Out of stock', tone: 'red' };
+  }
+  if (availableQty <= Math.max(3, lowStockLimit)) {
+    return { status: 'low_stock', label: 'Only a few left', tone: 'amber' };
+  }
+  return { status: 'in_stock', label: 'In stock', tone: 'green' };
 }

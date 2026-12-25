@@ -40,7 +40,7 @@ import {
 } from '../utils/format';
 
 export const DashboardPage: React.FC = () => {
-  const { db, productsWithVariants, activeUser } = useStore();
+  const { db, productsWithVariants, activeUser, newOrdersCount } = useStore();
   const navigate = useNavigate();
   const loading = useBriefSkeleton(220);
 
@@ -201,12 +201,37 @@ export const DashboardPage: React.FC = () => {
         title={`${greeting}, ${activeUser.name.split(' ')[0]}`}
         subtitle={`${todayFormatted} · ${productsWithVariants.length} styles in your boutique`}
         actions={
-          <Button variant="primary" size="lg" onClick={() => navigate('/sale')}>
+          <Button variant="primary" size="lg" onClick={() => navigate('/admin/sale')}>
             <ShoppingBag className="h-4 w-4" />
             New sale
           </Button>
         }
       />
+
+      {/* New Online Orders Banner */}
+      {newOrdersCount > 0 && (
+        <Link
+          to="/admin/orders"
+          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl bg-[#F7ECE7] border border-[#E8C8BC] px-5 py-4 hover:bg-[#F3E2DA] transition-colors"
+        >
+          <div className="flex items-center gap-3">
+            <span className="inline-flex items-center justify-center h-9 min-w-[36px] px-2.5 rounded-full bg-[#A94F32] text-white text-sm font-bold tabular-nums">
+              {newOrdersCount}
+            </span>
+            <div>
+              <div className="text-[15px] font-semibold text-[#221F1D]">
+                {newOrdersCount} new online {newOrdersCount === 1 ? 'order' : 'orders'} waiting
+              </div>
+              <div className="text-xs text-[#6F6862]">
+                Stock is reserved — review, accept and pack for pickup or delivery.
+              </div>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#A94F32] whitespace-nowrap">
+            Review orders <ArrowRight className="h-4 w-4" />
+          </span>
+        </Link>
+      )}
 
       {/* Large Stat Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5">
@@ -263,7 +288,7 @@ export const DashboardPage: React.FC = () => {
           </div>
         </Card>
 
-        <Link to="/products?status=attention" className="block group">
+        <Link to="/admin/products?status=attention" className="block group">
           <Card className="h-full card-lift group-hover:border-[#D9CCC0]">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -299,7 +324,7 @@ export const DashboardPage: React.FC = () => {
             </p>
           </div>
           <Link
-            to="/reports"
+            to="/admin/reports"
             className="inline-flex items-center gap-1.5 rounded-full bg-[#F1E9DF] hover:bg-[#E7DCCE] px-3.5 py-1.5 text-xs font-semibold text-[#221F1D] transition-colors w-fit"
           >
             View full reports <ArrowRight className="h-3.5 w-3.5" />
@@ -362,7 +387,7 @@ export const DashboardPage: React.FC = () => {
             </p>
           </div>
           <Link
-            to="/products"
+            to="/admin/products"
             className="text-sm font-semibold text-[#A94F32] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
           >
             All products <ArrowRight className="h-4 w-4" />
@@ -375,7 +400,7 @@ export const DashboardPage: React.FC = () => {
             return (
               <Link
                 key={cat}
-                to={`/products?category=${encodeURIComponent(cat)}`}
+                to={`/admin/products?category=${encodeURIComponent(cat)}`}
                 className="group bg-white border border-[#EAE3DA] rounded-2xl overflow-hidden shadow-soft card-lift block"
               >
                 <ProductImage
@@ -416,7 +441,7 @@ export const DashboardPage: React.FC = () => {
               </p>
             </div>
             <Link
-              to="/products?status=attention"
+              to="/admin/products?status=attention"
               className="text-sm font-semibold text-[#A94F32] hover:underline inline-flex items-center gap-1 whitespace-nowrap"
             >
               View all <ArrowRight className="h-3.5 w-3.5" />
@@ -439,7 +464,7 @@ export const DashboardPage: React.FC = () => {
                   key={item.variantId}
                   className="px-6 py-3.5 flex items-center gap-3.5 hover:bg-[#FAF8F5] transition-colors"
                 >
-                  <Link to={`/products/${item.productId}`} className="shrink-0">
+                  <Link to={`/admin/products/${item.productId}`} className="shrink-0">
                     <ProductImage
                       category={item.category}
                       alt={item.productName}
@@ -448,7 +473,7 @@ export const DashboardPage: React.FC = () => {
                   </Link>
                   <div className="flex-1 min-w-0">
                     <Link
-                      to={`/products/${item.productId}`}
+                      to={`/admin/products/${item.productId}`}
                       className="font-semibold text-[15px] text-[#221F1D] hover:text-[#A94F32] truncate block transition-colors"
                     >
                       {item.productName}
@@ -472,7 +497,7 @@ export const DashboardPage: React.FC = () => {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => navigate(`/stock-in?variantId=${item.variantId}`)}
+                    onClick={() => navigate(`/admin/stock-in?variantId=${item.variantId}`)}
                     className="shrink-0"
                   >
                     <PackagePlus className="h-3.5 w-3.5 text-[#A94F32]" />

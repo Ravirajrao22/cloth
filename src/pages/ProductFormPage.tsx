@@ -108,7 +108,7 @@ export const ProductFormPage: React.FC = () => {
     return (
       <Card>
         <p className="text-[15px] text-[#5F6B76] mb-3">Product not found.</p>
-        <Button onClick={() => navigate('/products')}>Back to products</Button>
+        <Button onClick={() => navigate('/admin/products')}>Back to products</Button>
       </Card>
     );
   }
@@ -249,7 +249,7 @@ export const ProductFormPage: React.FC = () => {
           })),
         });
         toast.success(`Updated "${name.trim()}".`);
-        navigate(`/products/${id}`);
+        navigate(`/admin/products/${id}`);
       } else {
         const created = createProduct({
           name,
@@ -269,7 +269,7 @@ export const ProductFormPage: React.FC = () => {
           })),
         });
         toast.success(`Added "${created.name}" with ${variants.length} variants.`);
-        navigate(`/products/${created.id}`);
+        navigate(`/admin/products/${created.id}`);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save product.');
@@ -287,7 +287,7 @@ export const ProductFormPage: React.FC = () => {
         }
         backLink={
           <Link
-            to={isEditing && id ? `/products/${id}` : '/products'}
+            to={isEditing && id ? `/admin/products/${id}` : '/admin/products'}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-[#5F6B76] hover:text-[#1F2933]"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -627,7 +627,7 @@ export const ProductFormPage: React.FC = () => {
       <div className="flex flex-wrap items-center justify-end gap-3 pb-8">
         <Button
           variant="secondary"
-          onClick={() => navigate(isEditing && id ? `/products/${id}` : '/products')}
+          onClick={() => navigate(isEditing && id ? `/admin/products/${id}` : '/admin/products')}
         >
           Cancel
         </Button>
